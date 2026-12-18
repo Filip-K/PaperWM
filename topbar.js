@@ -27,6 +27,7 @@ export let panelBox = Main.layoutManager.panelBox;
 export let menu, focusButton, openPositionButton;
 let openPrefs, screenSignals, signals, gsettings;
 let activeOpenWindowPositions;
+let openPositionResetTimeout;
 
 export function enable (extension) {
     activeOpenWindowPositions = [
@@ -135,9 +136,25 @@ export function enable (extension) {
     signals.connect(Main.overview, 'hiding', () => {
         fixStyle();
     });
+
+    // Personal tweak: start at RIGHT, and go back to RIGHT 20 s after any change
+    setOpenPositionMode(Settings.OpenWindowPositions.RIGHT);
+    signals.connect(gsettings, 'changed::open-window-position', () => {
+        Utils.timeout_remove(openPositionResetTimeout);
+        openPositionResetTimeout = null;
+        if (gsettings.get_int('open-window-position') !== Settings.OpenWindowPositions.RIGHT) {
+            openPositionResetTimeout = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 20, () => {
+                openPositionResetTimeout = null;
+                setOpenPositionMode(Settings.OpenWindowPositions.RIGHT);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    });
 }
 
 export function disable() {
+    Utils.timeout_remove(openPositionResetTimeout);
+    openPositionResetTimeout = null;
     signals.destroy();
     signals = null;
     focusButton.destroy();
